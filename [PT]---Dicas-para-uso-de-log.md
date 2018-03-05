@@ -59,6 +59,46 @@ Observe o que está sendo configurado no seu log quanto ao pattern para log
     </encoder>
 </appender>
 ```
-Configure algo mínimo e informativo
+Configure algo mínimo e informativo: hora, com milisegundos (acrescente a data somente se ela não pode ser derivada de outra fonte, como o nome do arquivo, etc.), level, nome da thread, nome do log e a mensagem são o mínimo de informações recomendadas. Outras informações podem ser importantes, caso você faça uso de certas funcionalidades, como Markers ou contexto (MDC).
 
+Não configure o pattern para logar o nome da classe, método, arquivo e número da linha, apesar de ser tentador. Obter essas informações tem um grande impacto em performance.
+
+### 7. Logue os argumentos e retorno
+Em alguns momentos não é possível utilizar o debug da aplicação para rastrear bugs. Seja porque o mesmo ocorreu dias atrás ou porque o erro ocorre em produção, mas não nos ambientes de desenvolvimento. Se uma simples regra de logar início e fim de todo método, com os argumentos de entrada e resposta, o bug facilmente poderia ser rastreado e o cenário recriado. Evidentemente, deve-se ser razoável com isso, mas todos métodos que acessam recursos externos, usam block, waits ou tarefas críticas deveriam seguir esse padrão.
+```java
+public String printDocument(Document doc, Mode mode) {
+  log.debug("Entering printDocument(doc={}, mode={})", doc, mode);
+  String id = //Lengthy printing operation
+  log.debug("Leaving printDocument(): {}", id);
+  return id;
+}
+```
+Nessa abordagem até mesmo problemas de performance podem ser indentificados. DEBUG ou TRACE são os melhores níveis para estes logs e se um método específico for intensamente chamado, é possível reduzir o nível de log para aquela classe especificamente.
+
+### 8. Observe seus sistemas externos
+É um caso especial do tópico anterior. Se seu módulo se comunica externamente, considere logar toda informação entre as requisições e respostas (headers, body, path, etc), pois periódicamente o log se tornará uma ferramenta de diagnóstico sobre as integrações entre aplicações. Se a aplicação utiliza um ESB para gerenciar as integrações, talvez o melhor lugar para este log seja no BUS ESB. Se performance for um problema, considere diferentes informações para diferentes níveis de logs.
+
+### 9. Logue exceções propriamente.
+Evite logar exceções. Deixe que o container faça isso para você. Um caso excepcional é se você dispara exceções de algum componente remoto capaz de serializar exceções (RMI, EJB Remote, etc.). Nesse caso, inclua as possíveis exceções na sua api para que o cliente não receba um classNotFound ao invés do erro correto.
+
+Logar exceções é o papel central de uma api de log, mas muitos programadores tendem a utilizar o log como uma maneira de lidar com a exceção:
+```java
+log.error("IO exception", e);
+throw new MyCustomException(e);
+```
+O caso acima provavelmente vai fazer com que o stacktrace seja imprimido duas vezes, pois alguém tratará também a exceção MyCustomExcemption. Logue ou faça um Wrapper, mas nunca os dois. 
+
+Se realmente você deseja logar a exceção, faça-o corretamente:
+```java
+log.error("", e);
+//Ou preferencialmente
+log.error("Erro ao desserializar objeto", e);
+```
+### 10. Logs fáceis de ler e fáceis de análisar
+Dois tipos de clientes utilizarão seu log: pessoas e computadores. Pense seus logs para serem utilizados com ferramentas como grep,sed, etc. evite formatar números, formando padrões facilmente reconhecidos por expressões regulares. Se não for possível, imprima a informações nos dois formatos:
+```java
+log.info("Importing took: {}ms ({})", durationMillis, duration);
+//Importing took: 123456789ms (1 day 10 hours 17 minutes 36 seconds)
+```
+Seres humanos gostarão de ler a duração em "1 day 10 hours 17 minutes 36 seconds" e computadores poderão utilizar o formato UNIX timestamp para fazer operações.
 
